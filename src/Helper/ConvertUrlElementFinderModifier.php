@@ -8,6 +8,7 @@ use DOMElement;
 use DOMNodeList;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
+use InvalidArgumentException;
 use Xparse\ElementFinder\DomNodeListAction\DomNodeListActionInterface;
 
 /**
@@ -28,17 +29,17 @@ class ConvertUrlElementFinderModifier implements DomNodeListActionInterface
         foreach ($nodeList as $element) {
             assert($element instanceof DOMElement);
             $attribute = $this->attributeName($element);
-            $relative = $element->getAttribute($attribute);
-            $isValid = parse_url($relative) !== false;
-            if (
-                $isValid
-                &&
-                ! preg_match('!^\s*javascript\s*:\s*!', $relative)
-            ) {
-                if ($this->baseUrl !== '' && ! preg_match('!^(/|http)!i', $relative)) {
-                    $relative = UriResolver::resolve(new Uri($this->baseUrl), new Uri($relative))->__toString();
+            $relative = trim($element->getAttribute($attribute));
+            try {
+                $relativeUri = new Uri($relative);
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+            if (! preg_match('!^\s*javascript\s*:\s*!', $relative)) {
+                if ($this->baseUrl !== '' && ! preg_match('!^(/|http)!i', $relativeUri->getScheme())) {
+                    $relativeUri = UriResolver::resolve(new Uri($this->baseUrl), $relativeUri);
                 }
-                $url = UriResolver::resolve($affected, new Uri($relative))->__toString();
+                $url = UriResolver::resolve($affected, $relativeUri)->__toString();
                 $element->setAttribute($attribute, $url);
             }
         }
